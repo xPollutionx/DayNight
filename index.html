@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DayNight</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@300;400;500&family=Syne:wght@400;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg:      #080a0f;
+      --surface: #0e1118;
+      --border:  #1c2030;
+      --accent:  #c8ff00;
+      --accent2: #00d4ff;
+      --muted:   #3a4055;
+      --text:    #e8ecf4;
+      --dim:     #6b7694;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      min-height: 100%; background: var(--bg);
+      color: var(--text); font-family: 'DM Mono', monospace; overflow-x: hidden;
+    }
+    body::before {
+      content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    }
+    .blob { position: fixed; border-radius: 50%; filter: blur(130px); pointer-events: none; z-index: 0; }
+    .blob-1 { width: 520px; height: 520px; top: -160px; left: -120px; background: radial-gradient(circle, rgba(0,212,255,0.13), transparent 70%); }
+    .blob-2 { width: 420px; height: 420px; bottom: -100px; right: -90px; background: radial-gradient(circle, rgba(200,255,0,0.10), transparent 70%); }
+
+    .shell {
+      position: relative; z-index: 1; min-height: 100vh;
+      display: grid; grid-template-rows: auto 1fr auto;
+      max-width: 980px; margin: 0 auto; padding: 32px 24px 24px; gap: 28px;
+    }
+
+    /* HEADER */
+    header {
+      display: flex; align-items: flex-end; justify-content: space-between;
+      border-bottom: 1px solid var(--border); padding-bottom: 18px; gap: 12px; flex-wrap: wrap;
+    }
+    .logo { display: flex; flex-direction: column; gap: 2px; }
+    .logo-mark {
+      font-family: 'Bebas Neue', sans-serif; font-size: clamp(2.4rem, 6vw, 4rem);
+      letter-spacing: 0.08em; line-height: 1;
+      background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
+    }
+    .logo-sub { font-size: 0.62rem; letter-spacing: 0.25em; color: var(--dim); text-transform: uppercase; }
+    .header-right { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+    .live-day { font-family: 'Syne', sans-serif; font-weight: 800; font-size: 1rem; color: var(--accent); letter-spacing: 0.15em; text-transform: uppercase; }
+    .live-time { font-size: 0.7rem; color: var(--dim); letter-spacing: 0.1em; }
+    .night-badge {
+      display: none; font-size: 0.55rem; letter-spacing: 0.15em; text-transform: uppercase;
+      color: var(--accent2); border: 1px solid rgba(0,212,255,0.3); border-radius: 2px; padding: 2px 7px;
+    }
+    .night-badge.visible { display: inline-block; }
+
+    /* MAIN GRID */
+    .main { display: grid; grid-template-columns: 1fr 272px; gap: 24px; align-items: start; }
+    @media (max-width: 720px) { .main { grid-template-columns: 1fr; } }
+
+    .player-col { display: flex; flex-direction: column; gap: 14px; }
+    .now-playing-label { font-size: 0.6rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--dim); }
+    .now-playing-day { font-family: 'Syne', sans-serif; font-weight: 800; font-size: clamp(1.8rem, 4vw, 2.8rem); line-height: 1; }
+    .now-playing-day span { color: var(--accent); }
+
+    /* VIDEO WRAP — 16:9 iframe container */
+    .video-wrap {
+      position: relative; width: 100%; aspect-ratio: 16/9;
+      background: #000; border-radius: 4px; overflow: hidden;
+      border: 1px solid var(--border);
+      box-shadow: 0 0 50px rgba(0,0,0,0.85), 0 0 0 1px rgba(200,255,0,0.03);
+    }
+    .video-wrap iframe {
+      position: absolute; inset: 0; width: 100%; height: 100%; border: 0;
+    }
+
+    /* loading spinner shown while iframe loads */
+    .video-loader {
+      position: absolute; inset: 0; z-index: 2;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+      background: #000; transition: opacity 0.4s;
+    }
+    .video-loader.hidden { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 36px; height: 36px; border-radius: 50%;
+      border: 2px solid var(--border); border-top-color: var(--accent);
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .loader-text { font-size: 0.58rem; letter-spacing: 0.2em; color: var(--dim); text-transform: uppercase; }
+
+
+
+    /* PLAYLIST */
+    .playlist-col { display: flex; flex-direction: column; gap: 10px; }
+    .playlist-header { font-size: 0.6rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--dim); padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+    .day-btn {
+      display: flex; align-items: center; gap: 10px;
+      background: var(--surface); border: 1px solid var(--border); border-radius: 3px;
+      padding: 10px 12px; cursor: pointer; transition: all 0.2s;
+      position: relative; overflow: hidden; user-select: none;
+    }
+    .day-btn::before {
+      content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
+      background: var(--muted); transition: background 0.2s, box-shadow 0.2s;
+    }
+    .day-btn:hover { border-color: var(--muted); background: #141822; }
+    .day-btn:hover::before { background: var(--accent2); }
+    .day-btn.active { border-color: rgba(200,255,0,0.35); background: #111a0a; }
+    .day-btn.active::before { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+    .day-btn.today-marker .day-tag::after { content: ' ●'; color: var(--accent2); font-size: 0.45rem; vertical-align: middle; }
+    .day-tag { font-family: 'Syne', sans-serif; font-weight: 700; font-size: 0.72rem; letter-spacing: 0.1em; color: var(--text); min-width: 34px; text-transform: uppercase; }
+    .day-btn.active .day-tag { color: var(--accent); }
+    .day-name-full { font-size: 0.6rem; color: var(--dim); letter-spacing: 0.05em; }
+    .day-num { margin-left: auto; font-size: 0.56rem; color: var(--muted); }
+
+    /* FOOTER */
+    footer {
+      border-top: 1px solid var(--border); padding-top: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 0.58rem; color: var(--dim); letter-spacing: 0.12em;
+    }
+    .footer-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg); }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+  </style>
+</head>
+<body>
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+
+<div class="shell">
+  <header>
+    <div class="logo">
+      <span class="logo-mark">DayNight</span>
+      <span class="logo-sub">Daily Exercise — Auto Tuned to Your Day</span>
+    </div>
+    <div class="header-right">
+      <div>
+        <div class="live-day" id="headerDay">—</div>
+        <div class="live-time" id="headerTime">--:--:--</div>
+      </div>
+      <span class="night-badge" id="nightBadge">🌙 Night Mode — showing yesterday</span>
+    </div>
+  </header>
+
+  <div class="main">
+    <div class="player-col">
+      <div>
+        <div class="now-playing-label">Now Playing</div>
+        <div class="now-playing-day" id="nowPlayingDay">—</div>
+      </div>
+
+      <div class="video-wrap">
+        <div class="video-loader" id="videoLoader">
+          <div class="spinner"></div>
+          <div class="loader-text">Loading video…</div>
+        </div>
+        <iframe
+          id="videoFrame"
+          allowfullscreen
+          allow="autoplay"
+          title="DayNight Exercise Player"
+        ></iframe>
+      </div>
+
+    </div>
+
+    <!-- PLAYLIST -->
+    <div class="playlist-col">
+      <div class="playlist-header">Weekly Schedule</div>
+      <div id="playlistItems"></div>
+    </div>
+  </div>
+
+  <footer>
+    <span>DAYNIGHT © 2026</span>
+    <div class="footer-dot"></div>
+    <span>DAY FLIPS AT 4:00 AM</span>
+  </footer>
+</div>
+
+<script>
+  // ── Video data — Google Drive file IDs ──────────────────────
+  const DAYS = [
+    { name: 'Monday',    short: 'Mon', id: '1ure8fy0zw3BpT-euZ4f3J5YAZW9wP7kP' },
+    { name: 'Tuesday',   short: 'Tue', id: '1_OCTt0eE-fN5Mfv_Z1h-zlOejwBWYekv' },
+    { name: 'Wednesday', short: 'Wed', id: '1PsY9j-kRCFcY_XkT_iwUsEfDxSS0mXAP' },
+    { name: 'Thursday',  short: 'Thu', id: '1mw1cpM6_oacPoR1BtGPTK_SugywoexxV' },
+    { name: 'Friday',    short: 'Fri', id: '1Bp6WQa2vdqq4n71NHOs7bULwnYiMBm4f' },
+    { name: 'Saturday',  short: 'Sat', id: '1WkC8iUxZ1HgjP-uqajRFvOjd4IxkQYx0' },
+    { name: 'Sunday',    short: 'Sun', id: '1EBEBjymaL6m_H8jMXA2-E0TMhrIxTLdV' },
+  ];
+  const KNOW_ID = '1dlADBnh1tdNQUF8GqY2qLpc4EPwzCb1l';
+
+  // Google Drive preview embed URL — works without CORS issues
+  function driveEmbedUrl(fileId) {
+    return `https://drive.google.com/file/d/${fileId}/preview`;
+  }
+
+  // ── Smart day: flips at 4 AM not midnight ──────────────────
+  function smartDayIndex() {
+    const now = new Date();
+    let jsDay = now.getDay(); // 0=Sun…6=Sat
+    if (now.getHours() < 4) {
+      jsDay = (jsDay + 6) % 7; // roll back one day
+    }
+    // Map JS day (0=Sun) → DAYS index (0=Mon)
+    return [6,0,1,2,3,4,5][jsDay];
+  }
+
+  function isNightMode() { return new Date().getHours() < 4; }
+
+  // ── State ──────────────────────────────────────────────────
+  let currentIdx = smartDayIndex();
+  let isShowingKnow = false;
+
+  // ── Load into iframe ───────────────────────────────────────
+  const frame  = document.getElementById('videoFrame');
+  const loader = document.getElementById('videoLoader');
+
+  function loadEmbed(fileId, dayName) {
+    loader.classList.remove('hidden');
+    frame.src = driveEmbedUrl(fileId);
+
+    // Hide spinner once iframe reports load
+    frame.onload = () => loader.classList.add('hidden');
+
+    // Update "Now Playing" label
+    if (dayName) {
+      const n = dayName;
+      document.getElementById('nowPlayingDay').innerHTML =
+        n.length > 3
+          ? `${n.slice(0,-3)}<span>${n.slice(-3)}</span>`
+          : `<span>${n}</span>`;
+    }
+  }
+
+  function selectDay(idx) {
+    isShowingKnow = false;
+    currentIdx = idx;
+    loadEmbed(DAYS[idx].id, DAYS[idx].name);
+    updateHighlight();
+
+  }
+
+
+
+  // ── Playlist highlight ─────────────────────────────────────
+  function updateHighlight() {
+    document.querySelectorAll('.day-btn').forEach((btn, i) => {
+      btn.classList.toggle('active', !isShowingKnow && i === currentIdx);
+    });
+    const kb = document.getElementById('knowPlaylistBtn');
+    if (kb) kb.classList.toggle('active', isShowingKnow);
+  }
+
+  // ── Build playlist ─────────────────────────────────────────
+  function buildPlaylist() {
+    const container = document.getElementById('playlistItems');
+    const today = smartDayIndex();
+    DAYS.forEach((d, i) => {
+      const btn = document.createElement('div');
+      btn.className = 'day-btn' + (i === today ? ' today-marker' : '');
+      btn.innerHTML = `
+        <span class="day-tag">${d.short}</span>
+        <span class="day-name-full">${d.name}</span>
+        <span class="day-num">${i + 1}</span>`;
+      btn.addEventListener('click', () => selectDay(i));
+      container.appendChild(btn);
+    });
+
+    // Know entry
+    const knowBtn = document.createElement('div');
+    knowBtn.className = 'day-btn';
+    knowBtn.id = 'knowPlaylistBtn';
+    knowBtn.innerHTML = `
+      <span class="day-tag">Know</span>
+      <span class="day-name-full">Instructions</span>`;
+    knowBtn.addEventListener('click', () => {
+      isShowingKnow = true;
+      loadEmbed(KNOW_ID, 'Know');
+      document.getElementById('nowPlayingDay').innerHTML = `<span>Know</span>`;
+      updateHighlight();
+    });
+    container.appendChild(knowBtn);
+  }
+
+  // ── Clock ──────────────────────────────────────────────────
+  const JS_DAY_NAMES = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  function tickClock() {
+    const now = new Date();
+    document.getElementById('headerDay').textContent = JS_DAY_NAMES[now.getDay()].toUpperCase();
+    document.getElementById('headerTime').textContent =
+      now.toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    const badge = document.getElementById('nightBadge');
+    badge.classList.toggle('visible', isNightMode());
+  }
+  tickClock();
+  setInterval(tickClock, 1000);
+
+  // ── Init ───────────────────────────────────────────────────
+  buildPlaylist();
+  selectDay(currentIdx);
+</script>
+</body>
+</html>
